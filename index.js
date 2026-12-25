@@ -1,0 +1,87 @@
+import dotenv from "dotenv";
+dotenv.config();
+
+import express from "express";
+import cors from "cors";
+import { getDb, closeMongoClient } from "./lib/mongodb.js";
+import meRouter from "./routes/me.js";
+import publicMenuRouter from "./routes/publicMenu.js";
+import vendorItemsRouter from "./routes/vendorItems.js";
+import ordersRouter from "./routes/orders.js";
+import dashboardsRouter from "./routes/dashboards.js";
+import adminRouter from "./routes/admin.js";
+import uploadsRouter from "./routes/uploads.js";
+import stripeRouter, { stripeWebhookHandler } from "./routes/stripe.js";
+
+const app = express();
+const PORT = process.env.PORT || 8000;
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+
+app.use(
+  cors({
+    origin: CLIENT_URL,
+    credentials: true,
+  }),
+);
+
+// Stripe webhook MUST verify the raw request body, so it is mounted
+// before express.json().
+app.post(
+  "/api/stripe/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhookHandler,
+);
+
+app.use(express.json());
+
+app.get("/health", async (req, res) => {
+  try {
+    await (await getDb()).command({ ping: 1 });
+    res.json({ status: "ok", db: "connected" });
+  } catch (err) {
+    console.error("Health check database ping failed:", err.message);
+    res.status(503).json({ status: "error", db: "disconnected" });
+  }
+});
+
+// All marketplace business APIs live in Express (protected by the
+// jose JWT middleware in middleware/auth.js). The Next.js app only
+// serves pages and the Better Auth handler at /api/auth/*.
+app.use("/api", meRouter);
+app.use("/api", publicMenuRouter);
+app.use("/api", vendorItemsRouter);
+app.use("/api", ordersRouter);
+app.use("/api", dashboardsRouter);
+app.use("/api", adminRouter);
+app.use("/api", uploadsRouter);
+app.use("/api", stripeRouter);
+
+app.use((req, res) => {
+  res.status(404).json({ message: "Not found" });
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error(err);
+  const status = err.status || 500;
+  res
+    .status(status)
+    .json({ message: err.message || "Internal server error" });
+});
+
+const server = app.listen(PORT, () => {
+  console.log(`PizzaHub server listening on http://localhost:${PORT}`);
+});
+
+// Graceful shutdown only — the MongoClient is never closed per request.
+async function shutdown(signal) {
+  console.log(`Received ${signal}, shutting down...`);
+  server.close(async () => {
+    await closeMongoClient();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
