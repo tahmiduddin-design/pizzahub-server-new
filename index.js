@@ -18,7 +18,7 @@ const PORT = process.env.PORT || 8000;
 
 const allowedOrigins = [
   "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
-  process.env.CLIENT_URL?.replace(/\/$/, ""),
+  process.env.CLIENT_URL?.replace(/\/+$/, ""),
   "http://localhost:3000",
 ].filter(Boolean);
 
@@ -31,6 +31,8 @@ app.use(
       return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 
@@ -74,18 +76,23 @@ app.use((err, req, res, next) => {
     .json({ message: err.message || "Internal server error" });
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`PizzaHub server listening on http://localhost:${PORT}`);
-});
-
-async function shutdown(signal) {
-  console.log(`Received ${signal}, shutting down...`);
-  server.close(async () => {
-    await closeMongoClient();
-    process.exit(0);
+// Vercel serverless-এ app.listen() দরকার নেই, লোকাল/VPS-এ লাগবে।
+if (!process.env.VERCEL) {
+  const server = app.listen(PORT, () => {
+    console.log(`PizzaHub server listening on http://localhost:${PORT}`);
   });
-  setTimeout(() => process.exit(1), 10000).unref();
+
+  async function shutdown(signal) {
+    console.log(`Received ${signal}, shutting down...`);
+    server.close(async () => {
+      await closeMongoClient();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+export default app;
