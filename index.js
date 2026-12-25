@@ -17,24 +17,26 @@ const app = express();
 const PORT = process.env.PORT || 8000;
 
 const allowedOrigins = [
+  "https://pizzahub-client-new-8o4y.vercel.app",
   "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
   process.env.CLIENT_URL?.replace(/\/+$/, ""),
   "http://localhost:3000",
 ].filter(Boolean);
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Not allowed by CORS"));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 app.post(
   "/api/stripe/webhook",
@@ -76,7 +78,6 @@ app.use((err, req, res, next) => {
     .json({ message: err.message || "Internal server error" });
 });
 
-// Vercel serverless-এ app.listen() দরকার নেই, লোকাল/VPS-এ লাগবে।
 if (!process.env.VERCEL) {
   const server = app.listen(PORT, () => {
     console.log(`PizzaHub server listening on http://localhost:${PORT}`);
