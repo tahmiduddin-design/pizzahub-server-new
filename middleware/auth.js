@@ -15,11 +15,13 @@ function cleanUrl(u) {
   return u ? u.trim().replace(/\/+$/, "") : "";
 }
 
-function getJWKS() {
-  const raw = process.env.AUTH_JWKS_URL;
-  if (!raw) {
-    throw new Error("Missing AUTH_JWKS_URL");
+function getKeyOrJwks() {
+  const secret = process.env.AUTH_JWT_SECRET || process.env.BETTER_AUTH_SECRET;
+  if (secret) {
+    return new TextEncoder().encode(secret);
   }
+  const raw = process.env.AUTH_JWKS_URL;
+  if (!raw) throw new Error("Missing AUTH_JWKS_URL or AUTH_JWT_SECRET");
   const url = cleanUrl(raw);
   if (!jwks || jwksUrlCached !== url) {
     jwks = createRemoteJWKSet(new URL(url));
@@ -32,13 +34,11 @@ export async function authenticate(req, res, next) {
   try {
     const authHeader = req.get("Authorization") || "";
     const [scheme, token] = authHeader.trim().split(/\s+/);
-
     if (scheme !== "Bearer" || !token) {
       return res.status(401).json({ message: "Missing Bearer token" });
     }
 
-    const { payload } = await jwtVerify(token, getJWKS());
-
+    const { payload } = await jwtVerify(token, getKeyOrJwks());
     const userId = payload.sub || payload.userId || payload.id;
     if (!userId) {
       return res.status(401).json({ message: "Token has no subject" });
@@ -46,13 +46,8 @@ export async function authenticate(req, res, next) {
 
     const db = await getDb();
     const user = await findUserById(db, userId);
-
-    if (!user) {
-      return res.status(401).json({ message: "User not found" });
-    }
-    if (user.isBlocked) {
-      return res.status(403).json({ message: "User is blocked" });
-    }
+    if (!user) return res.status(401).json({ message: "User not found" });
+    if (user.isBlocked) return res.status(403).json({ message: "User is blocked" });
 
     req.auth = payload;
     req.dbUser = user;
@@ -66,10 +61,8 @@ export async function authenticate(req, res, next) {
       subscriptionPlan: effectiveSubscriptionPlan(user),
       subscriptionExpiresAt: user.subscriptionExpiresAt ?? null,
     };
-
     return next();
   } catch (err) {
-    console.error("Authentication failed:", err?.message || err);
     return res.status(401).json({
       message: "Invalid or expired token",
       reason: err?.message || "Verification failed",
@@ -79,9 +72,7 @@ export async function authenticate(req, res, next) {
 
 export function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ message: "Authentication required" });
-    }
+    if (!req.user) return res.status(401).json({ message: "Authentication required" });
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ message: "Forbidden: insufficient role" });
     }
@@ -91,20 +82,14 @@ export function requireRole(...roles) {
 
 export function requireSubscriptionPlan(...plans) {
   return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ message: "Authentication required" });
-    }
+    if (!req.user) return res.status(401).json({ message: "Authentication required" });
     let plan = req.user.subscriptionPlan ?? "free";
     const expiresAt = req.user.subscriptionExpiresAt
       ? new Date(req.user.subscriptionExpiresAt)
       : null;
-    if (plan !== "free" && expiresAt && expiresAt <= new Date()) {
-      plan = "free";
-    }
+    if (plan !== "free" && expiresAt && expiresAt <= new Date()) plan = "free";
     if (!plans.includes(plan)) {
-      return res
-        .status(403)
-        .json({ message: "Forbidden: subscription plan required" });
+      return res.status(403).json({ message: "Forbidden: subscription plan required" });
     }
     return next();
   };
