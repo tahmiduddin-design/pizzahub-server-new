@@ -28,17 +28,6 @@ function getJWKS() {
   return jwks;
 }
 
-function getVerifyOptions() {
-  const options = {};
-  if (process.env.AUTH_JWT_ISSUER) {
-    options.issuer = cleanUrl(process.env.AUTH_JWT_ISSUER);
-  }
-  if (process.env.AUTH_JWT_AUDIENCE) {
-    options.audience = cleanUrl(process.env.AUTH_JWT_AUDIENCE);
-  }
-  return options;
-}
-
 export async function authenticate(req, res, next) {
   try {
     const authHeader = req.get("Authorization") || "";
@@ -48,14 +37,15 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({ message: "Missing Bearer token" });
     }
 
-    const { payload } = await jwtVerify(token, getJWKS(), getVerifyOptions());
+    const { payload } = await jwtVerify(token, getJWKS());
 
-    if (!payload.sub) {
+    const userId = payload.sub || payload.userId || payload.id;
+    if (!userId) {
       return res.status(401).json({ message: "Token has no subject" });
     }
 
     const db = await getDb();
-    const user = await findUserById(db, payload.sub);
+    const user = await findUserById(db, userId);
 
     if (!user) {
       return res.status(401).json({ message: "User not found" });
