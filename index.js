@@ -15,17 +15,25 @@ import stripeRouter, { stripeWebhookHandler } from "./routes/stripe.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+
+const allowedOrigins = [
+  "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
+  process.env.CLIENT_URL?.replace(/\/$/, ""),
+  "http://localhost:3000",
+].filter(Boolean);
 
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   }),
 );
 
-// Stripe webhook MUST verify the raw request body, so it is mounted
-// before express.json().
 app.post(
   "/api/stripe/webhook",
   express.raw({ type: "application/json" }),
@@ -44,9 +52,6 @@ app.get("/health", async (req, res) => {
   }
 });
 
-// All marketplace business APIs live in Express (protected by the
-// jose JWT middleware in middleware/auth.js). The Next.js app only
-// serves pages and the Better Auth handler at /api/auth/*.
 app.use("/api", meRouter);
 app.use("/api", publicMenuRouter);
 app.use("/api", vendorItemsRouter);
@@ -73,7 +78,6 @@ const server = app.listen(PORT, () => {
   console.log(`PizzaHub server listening on http://localhost:${PORT}`);
 });
 
-// Graceful shutdown only — the MongoClient is never closed per request.
 async function shutdown(signal) {
   console.log(`Received ${signal}, shutting down...`);
   server.close(async () => {
