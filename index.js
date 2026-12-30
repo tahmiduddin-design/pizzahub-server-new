@@ -1,3 +1,4 @@
+
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -39,6 +40,7 @@ const corsOptions = {
     }
 
     console.log("Blocked by CORS:", origin);
+    console.log("Allowed Origins:", allowedOrigins);
 
     return callback(new Error("Not allowed by CORS"));
   },
