@@ -16,22 +16,40 @@ import stripeRouter, { stripeWebhookHandler } from "./routes/stripe.js";
 const app = express();
 const PORT = process.env.PORT || 8000;
 
+// Allowed Frontend Origins
 const allowedOrigins = [
+  "https://pizzahub-client-new-8o4y.vercel.app",
   "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
-  process.env.CLIENT_URL?.replace(/\/+$/, ""),
+  process.env.CLIENT_URL,
   "http://localhost:3000",
-].filter(Boolean);
+]
+  .filter(Boolean)
+  .map((origin) => origin.trim().replace(/\/+$/, ""));
 
 const corsOptions = {
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (!origin) {
       return callback(null, true);
     }
+
+    const normalizedOrigin = origin.trim().replace(/\/+$/, "");
+
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
+    console.log("Blocked by CORS:", origin);
+
     return callback(new Error("Not allowed by CORS"));
   },
+
   credentials: true,
+
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+
   allowedHeaders: ["Content-Type", "Authorization"],
+
+  optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));
@@ -47,10 +65,18 @@ app.use(express.json());
 app.get("/health", async (req, res) => {
   try {
     await (await getDb()).command({ ping: 1 });
-    res.json({ status: "ok", db: "connected" });
+
+    res.json({
+      status: "ok",
+      db: "connected",
+    });
   } catch (err) {
     console.error("Health check database ping failed:", err.message);
-    res.status(503).json({ status: "error", db: "disconnected" });
+
+    res.status(503).json({
+      status: "error",
+      db: "disconnected",
+    });
   }
 });
 
@@ -64,16 +90,20 @@ app.use("/api", uploadsRouter);
 app.use("/api", stripeRouter);
 
 app.use((req, res) => {
-  res.status(404).json({ message: "Not found" });
+  res.status(404).json({
+    message: "Not found",
+  });
 });
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error(err);
+
   const status = err.status || 500;
-  res
-    .status(status)
-    .json({ message: err.message || "Internal server error" });
+
+  res.status(status).json({
+    message: err.message || "Internal server error",
+  });
 });
 
 if (!process.env.VERCEL) {
@@ -83,10 +113,12 @@ if (!process.env.VERCEL) {
 
   async function shutdown(signal) {
     console.log(`Received ${signal}, shutting down...`);
+
     server.close(async () => {
       await closeMongoClient();
       process.exit(0);
     });
+
     setTimeout(() => process.exit(1), 10000).unref();
   }
 
