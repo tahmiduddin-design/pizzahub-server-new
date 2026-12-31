@@ -22,6 +22,7 @@ const PORT = process.env.PORT || 8000;
 const allowedOrigins = [
   "https://pizzahub-client-new-8o4y.vercel.app",
   "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
+  "https://pizzahub-client-new-8o4y-nwgyipms2-hello-game.vercel.app",
   process.env.CLIENT_URL,
   "http://localhost:3000",
 ]
