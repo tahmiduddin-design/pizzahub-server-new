@@ -1,10 +1,11 @@
-
-import dotenv from "dotenv";
-dotenv.config();
+import "dotenv/config";
 
 import express from "express";
 import cors from "cors";
 import { getDb, closeMongoClient } from "./lib/mongodb.js";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./lib/auth.js";
+
 import meRouter from "./routes/me.js";
 import publicMenuRouter from "./routes/publicMenu.js";
 import vendorItemsRouter from "./routes/vendorItems.js";
@@ -55,6 +56,9 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
+
+// Better Auth route
+app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.post(
   "/api/stripe/webhook",
