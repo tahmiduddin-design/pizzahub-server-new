@@ -21,10 +21,8 @@ const PORT = process.env.PORT || 8000;
 // Allowed Frontend Origins
 const allowedOrigins = [
   "https://pizzahub-client-new-8o4y.vercel.app",
-  "https://pizzahub-client-new-8o4y-git-main-hello-game.vercel.app",
-  "https://pizzahub-client-new-8o4y-nwgyipms2-hello-game.vercel.app",
-  process.env.CLIENT_URL,
   "http://localhost:3000",
+  process.env.CLIENT_URL,
 ]
   .filter(Boolean)
   .map((origin) => origin.trim().replace(/\/+$/, ""));
@@ -37,7 +35,15 @@ const corsOptions = {
 
     const normalizedOrigin = origin.trim().replace(/\/+$/, "");
 
-    if (allowedOrigins.includes(normalizedOrigin)) {
+    const isPreviewDeployment =
+      /^https:\/\/pizzahub-client-new-8o4y-[a-z0-9-]+-hello-game\.vercel\.app$/.test(
+        normalizedOrigin,
+      );
+
+    if (
+      allowedOrigins.includes(normalizedOrigin) ||
+      isPreviewDeployment
+    ) {
       return callback(null, true);
     }
 
@@ -48,13 +54,10 @@ const corsOptions = {
   },
 
   credentials: true,
-
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-
   allowedHeaders: ["Content-Type", "Authorization"],
-
   optionsSuccessStatus: 204,
-};
+};    
 
 app.use(cors(corsOptions));
 
